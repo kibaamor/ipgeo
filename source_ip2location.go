@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/netip"
 	"strings"
+	"sync"
 
 	ip2loc "github.com/ip2location/ip2location-go/v9"
 )
@@ -22,8 +23,20 @@ var openIP2LocationDB = func(path string) (ip2locationReader, error) {
 	return ip2loc.OpenDB(path)
 }
 
+// ip2locationOpenMu serializes calls into the ip2location library's constructor.
+//
+// ip2loc.OpenDBWithReader writes package-level state on every call (the
+// max_ipv6_range, 6to4, and teredo bounds in ip2location-go v9.8.0). The values
+// are constants, so lookups stay correct, but two unsynchronized writes are still
+// a data race that `-race` reports.
+// The CLI opens files one per goroutine during download validation, so this is the
+// narrowest place that makes the constructor safe.
+var ip2locationOpenMu sync.Mutex
+
 func openIP2Location(name, path string) (Source, error) {
+	ip2locationOpenMu.Lock()
 	db, err := openIP2LocationDB(path)
+	ip2locationOpenMu.Unlock()
 	if err != nil {
 		return nil, err
 	}
@@ -37,6 +50,9 @@ func (s *ip2locationSource) Close() error {
 	return nil
 }
 
+// cleanIP2LocationField drops the placeholders IP2Location writes for fields the
+// BIN edition does not carry ("This parameter..." and sample-database text) and
+// the "-" it uses for "no data", so they do not become result values.
 func cleanIP2LocationField(s string) string {
 	if s == "-" || s == "" ||
 		strings.HasPrefix(s, "This parameter") ||

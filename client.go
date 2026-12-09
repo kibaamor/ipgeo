@@ -11,20 +11,34 @@ import (
 // Client queries one or more geolocation sources.
 //
 // A Client is safe for concurrent use by multiple goroutines: Lookup, LookupAll,
-// LookupFrom, and SourceNames may be called concurrently. Close is safe to call
-// multiple times and from concurrent goroutines, but it must not be called
-// concurrently with any query method; the result of doing so is undefined, as
-// with io.Closer.
+// LookupFrom, SourceNames, and SkippedSources may be called concurrently. Close
+// is safe to call multiple times and from concurrent goroutines, but it must not
+// be called concurrently with SourceNames or a lookup method; the result of doing
+// so is undefined, as with io.Closer.
 type Client struct {
 	sources      []Source
 	sourceByName map[string]Source
+	skipped      []OpenError
 	closeOnce    sync.Once
 	closeErr     error
 }
 
+// OpenError reports a source creator that failed to build, and the underlying
+// cause. Skipped sources do not prevent the client from starting.
+type OpenError struct {
+	Name string
+	Err  error
+}
+
+func (e OpenError) Error() string { return fmt.Sprintf("%s: %v", e.Name, e.Err) }
+
+func (e OpenError) Unwrap() error { return e.Err }
+
 // Open creates a new Client from the provided source creators.
-// Each creator is built (Create) in order; if any fails, all previously
-// created sources are closed and the error is returned.
+// Each creator is built (Create) in order. A creator that fails to build is
+// skipped: the client starts with the sources that built, and the failure is
+// reported by Client.SkippedSources. When no creator builds, Open returns an error
+// naming every failure.
 // At least one creator is required (ErrNoSources); source names must be
 // unique (ErrDuplicateSource).
 func Open(creators ...SourceCreator) (*Client, error) {
@@ -32,24 +46,53 @@ func Open(creators ...SourceCreator) (*Client, error) {
 		return nil, ErrNoSources
 	}
 
-	sources := make([]Source, len(creators))
+	sources := make([]Source, 0, len(creators))
 	sourceByName := make(map[string]Source, len(creators))
+	var skipped []OpenError
 	for i, c := range creators {
-		var err error
-		sources[i], err = c.Create()
+		src, err := c.Create()
 		if err != nil {
-			closeSources(sources[:i])
-			return nil, err
+			skipped = append(skipped, OpenError{Name: creatorName(c, i), Err: err})
+			continue
 		}
-		name := sources[i].Name()
+		name := src.Name()
 		if _, exists := sourceByName[name]; exists {
-			closeSources(sources[:i+1])
+			_ = src.Close()
+			closeSources(sources)
 			return nil, fmt.Errorf("%w: %q", ErrDuplicateSource, name)
 		}
-		sourceByName[name] = sources[i]
+		sources = append(sources, src)
+		sourceByName[name] = src
 	}
 
-	return &Client{sources: sources, sourceByName: sourceByName}, nil
+	if len(sources) == 0 {
+		errs := make([]error, len(skipped))
+		for i, e := range skipped {
+			errs[i] = e
+		}
+		return nil, fmt.Errorf("%w: %w", ErrNoUsableSources, errors.Join(errs...))
+	}
+
+	return &Client{sources: sources, sourceByName: sourceByName, skipped: skipped}, nil
+}
+
+// creatorName reports the source name a creator would produce. A creator built by
+// Wrap carries no name, so the Open index keeps two such failures distinguishable.
+func creatorName(c SourceCreator, index int) string {
+	if c.name != "" {
+		return c.name
+	}
+	return fmt.Sprintf("<unnamed source #%d>", index)
+}
+
+// SkippedSources returns the sources that failed to build, in configuration order.
+// The returned slice is a copy, so mutating it does not affect the Client. It
+// returns nil when every configured source opened successfully.
+func (c *Client) SkippedSources() []OpenError {
+	if len(c.skipped) == 0 {
+		return nil
+	}
+	return append([]OpenError(nil), c.skipped...)
 }
 
 func closeSources(sources []Source) {
@@ -58,7 +101,9 @@ func closeSources(sources []Source) {
 	}
 }
 
-// SourceNames returns the names of all configured sources in order.
+// SourceNames returns the names of the sources that opened, in configuration
+// order. The returned slice is a copy. A source that failed to build appears in
+// SkippedSources instead.
 func (c *Client) SourceNames() []string {
 	names := make([]string, len(c.sources))
 	for i, src := range c.sources {
@@ -68,9 +113,10 @@ func (c *Client) SourceNames() []string {
 }
 
 // Lookup queries sources in order and returns the first result found.
-// If no source has a matching record, it returns a zero Result and ErrNotFound.
+// If every source reports a miss, it returns a zero Result and ErrNotFound.
 // IPv4-mapped IPv6 addresses are unmapped before lookup.
-// If ctx is cancelled, Lookup returns the context error without querying.
+// Lookup checks ctx before each source and returns the context error instead of
+// trying the remaining sources; it does not interrupt a source already running.
 func (c *Client) Lookup(ctx context.Context, addr netip.Addr) (Result, error) {
 	addr = addr.Unmap()
 
@@ -127,7 +173,8 @@ func (c *Client) LookupAll(ctx context.Context, addr netip.Addr) ([]Result, erro
 // LookupFrom queries a specific named source.
 // If that source has no matching record, it returns a zero Result and ErrNotFound
 // (wrapped with the source name).
-// If ctx is cancelled, LookupFrom returns the context error without querying.
+// LookupFrom checks ctx before querying the named source; the client does not
+// interrupt a lookup already in progress.
 func (c *Client) LookupFrom(ctx context.Context, sourceName string, addr netip.Addr) (Result, error) {
 	target := c.sourceByName[sourceName]
 	if target == nil {
@@ -151,7 +198,7 @@ func (c *Client) LookupFrom(ctx context.Context, sourceName string, addr netip.A
 // Close closes all sources and purges any per-source caches.
 // It is safe to call Close multiple times; subsequent calls return the same
 // error as the first and do not close sources again. Close must not be called
-// concurrently with Lookup or the other query methods.
+// concurrently with SourceNames or a lookup method.
 func (c *Client) Close() error {
 	c.closeOnce.Do(func() {
 		errs := make([]error, 0, len(c.sources))

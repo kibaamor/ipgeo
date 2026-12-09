@@ -3,8 +3,10 @@ package ipgeo
 import (
 	"context"
 	"errors"
+	"maps"
 	"net"
 	"net/netip"
+	"slices"
 
 	"github.com/oschwald/maxminddb-golang"
 )
@@ -70,16 +72,22 @@ func (m *mmdbSource) Close() error {
 	return errors.Join(companionErr, m.db.Close())
 }
 
+// pickName prefers the English name. Without one it returns the name for the
+// lexicographically first language key, so a record always resolves to the same
+// name instead of an arbitrary map entry.
 func pickName(names map[string]string) string {
 	if v, ok := names["en"]; ok {
 		return v
 	}
-	for _, v := range names {
-		return v
+	for _, language := range slices.Sorted(maps.Keys(names)) {
+		return names[language]
 	}
 	return ""
 }
 
+// mergeRecord fills the empty fields of result from record, so an earlier record
+// wins over a later one. Lookup merges the primary database first and the
+// companion second, letting the companion fill only the gaps.
 func mergeRecord(result *Result, record *cityRecord) {
 	if result.CountryCode == "" {
 		result.CountryCode = record.Country.ISOCode

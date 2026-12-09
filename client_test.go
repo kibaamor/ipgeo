@@ -42,7 +42,7 @@ func (m *mockSource) Lookup(_ context.Context, addr netip.Addr) (Result, error) 
 	return Result{}, ErrNotFound
 }
 
-func (m *mockSource) add(ip string, r Result) { //nolint:unparam
+func (m *mockSource) add(ip string, r Result) {
 	addr := netip.MustParseAddr(ip)
 	m.results[addr] = r
 }
@@ -192,7 +192,7 @@ func TestLookup_CacheHit(t *testing.T) {
 	}
 }
 
-func TestLookup_CachesNilMissFallthrough(t *testing.T) {
+func TestLookup_CachesMissFallthrough(t *testing.T) {
 	src1 := newMockSource("db1")
 	src2 := newMockSource("db2")
 	src2.add("1.2.3.4", Result{IP: testAddr, Source: "db2", Country: "US"})
@@ -215,7 +215,7 @@ func TestLookup_CachesNilMissFallthrough(t *testing.T) {
 	}
 
 	if src1Count != 1 {
-		t.Errorf("db1 called %d times, want 1 (cached nil miss)", src1Count)
+		t.Errorf("db1 called %d times, want 1 (cached miss)", src1Count)
 	}
 	if src2Count != 1 {
 		t.Errorf("db2 called %d times, want 1 (cached success)", src2Count)
@@ -496,7 +496,7 @@ func TestLookupFrom_CacheErrorCanBeDisabled(t *testing.T) {
 }
 
 func TestLookupFrom_SingleflightWithoutCache(t *testing.T) {
-	src := newBlockingSource("db", Result{IP: testAddr, Country: "US"}, nil)
+	src := newBlockingSource(Result{IP: testAddr, Country: "US"}, nil)
 	c := mustOpen(t, Wrap(src).Decorate(Singleflight()))
 
 	const goroutines = 20
@@ -548,7 +548,7 @@ func TestLookupFrom_SingleflightWithoutCache(t *testing.T) {
 }
 
 func TestLookupFrom_SingleflightCacheMiss(t *testing.T) {
-	src := newBlockingSource("db", Result{IP: testAddr, Country: "US"}, nil)
+	src := newBlockingSource(Result{IP: testAddr, Country: "US"}, nil)
 	c := mustOpen(t, Wrap(src).Decorate(Singleflight()).Decorate(Cache(10, 0, 0)))
 
 	const goroutines = 20
@@ -595,7 +595,7 @@ func TestLookupFrom_SingleflightCacheMiss(t *testing.T) {
 
 func TestLookupFrom_SingleflightErrorMiss(t *testing.T) {
 	sentinelErr := errors.New("broken")
-	src := newBlockingSource("db", Result{}, sentinelErr)
+	src := newBlockingSource(Result{}, sentinelErr)
 	c := mustOpen(t, Wrap(src).Decorate(Singleflight()).Decorate(Cache(10, 0, 0)))
 
 	const goroutines = 20
@@ -649,9 +649,9 @@ type blockingSource struct {
 	calls   atomic.Int32
 }
 
-func newBlockingSource(name string, result Result, err error) *blockingSource { //nolint:unparam
+func newBlockingSource(result Result, err error) *blockingSource {
 	return &blockingSource{
-		name:    name,
+		name:    "db",
 		result:  result,
 		err:     err,
 		started: make(chan struct{}),
@@ -683,7 +683,7 @@ func TestSourceNames(t *testing.T) {
 	}
 }
 
-func TestWithCache_ValidSize(t *testing.T) {
+func TestCache_ValidSize(t *testing.T) {
 	src := newMockSource("db")
 	src.add("1.2.3.4", Result{IP: testAddr, Country: "China"})
 	c := mustOpen(t, Wrap(src).Decorate(Cache(100, 0, 0)))
@@ -694,23 +694,7 @@ func TestWithCache_ValidSize(t *testing.T) {
 	}
 }
 
-func TestWithCache_ZeroSizeDisablesCache(t *testing.T) {
-	src := newMockSource("db")
-	src.add("1.2.3.4", Result{IP: testAddr, Country: "China"})
-	callCount := 0
-	counting := &countingSource{Source: src, counter: &callCount}
-
-	c := mustOpen(t, Wrap(counting))
-
-	for range 3 {
-		_, _ = c.Lookup(context.Background(), testAddr)
-	}
-	if callCount != 3 {
-		t.Errorf("source called %d times, want 3 (maxEntries=0 disables cache)", callCount)
-	}
-}
-
-func TestWithCache_NegativeErrorTTL(t *testing.T) {
+func TestCache_NegativeErrorTTL(t *testing.T) {
 	src := newMockSource("db")
 	_, err := Open(Wrap(src).Decorate(Cache(10, 0, -time.Second)))
 	if err == nil {
@@ -718,7 +702,7 @@ func TestWithCache_NegativeErrorTTL(t *testing.T) {
 	}
 }
 
-func TestWithCache_NegativeResultTTL(t *testing.T) {
+func TestCache_NegativeResultTTL(t *testing.T) {
 	src := newMockSource("db")
 	_, err := Open(Wrap(src).Decorate(Cache(10, -time.Second, 0)))
 	if err == nil {
@@ -726,7 +710,7 @@ func TestWithCache_NegativeResultTTL(t *testing.T) {
 	}
 }
 
-func TestWithCache_ZeroErrorTTL(t *testing.T) {
+func TestCache_ZeroErrorTTL(t *testing.T) {
 	src := newMockSource("db")
 	c, err := Open(Wrap(src).Decorate(Cache(10, 0, 0)))
 	if err != nil {
@@ -735,7 +719,7 @@ func TestWithCache_ZeroErrorTTL(t *testing.T) {
 	t.Cleanup(func() { _ = c.Close() })
 }
 
-func TestWithCache_EvictsCachedEntry(t *testing.T) {
+func TestCache_EvictsCachedEntry(t *testing.T) {
 	src := newMockSource("db")
 	callCount := 0
 	counting := &countingSource{Source: src, counter: &callCount}
@@ -756,7 +740,7 @@ func TestWithCache_EvictsCachedEntry(t *testing.T) {
 	}
 }
 
-func TestWithCache_ResultTTLExpires(t *testing.T) {
+func TestCache_ResultTTLExpires(t *testing.T) {
 	src := newMockSource("db")
 	src.add("1.2.3.4", Result{IP: testAddr, Country: "China"})
 	callCount := 0
@@ -778,7 +762,7 @@ func TestWithCache_ResultTTLExpires(t *testing.T) {
 	}
 }
 
-func TestWithCache_ResultTTLZeroIsPermanent(t *testing.T) {
+func TestCache_ResultTTLZeroIsPermanent(t *testing.T) {
 	src := newMockSource("db")
 	src.add("1.2.3.4", Result{IP: testAddr, Country: "China"})
 	callCount := 0
@@ -795,7 +779,7 @@ func TestWithCache_ResultTTLZeroIsPermanent(t *testing.T) {
 	}
 }
 
-func TestWithCache_ResultTTLIsSlidingWindow(t *testing.T) {
+func TestCache_ResultTTLIsSlidingWindow(t *testing.T) {
 	src := newMockSource("db")
 	src.add("1.2.3.4", Result{IP: testAddr, Country: "China"})
 	callCount := 0

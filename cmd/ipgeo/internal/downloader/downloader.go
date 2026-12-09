@@ -1,3 +1,4 @@
+// Package downloader fetches source files with retries, progress, and validation.
 package downloader
 
 import (
@@ -14,6 +15,7 @@ import (
 	"github.com/hashicorp/go-retryablehttp"
 )
 
+// Config holds the HTTP timeout and retry settings for downloads.
 type Config struct {
 	Timeout      time.Duration
 	RetryWaitMin time.Duration
@@ -21,6 +23,7 @@ type Config struct {
 	RetryMax     int
 }
 
+// Downloader fetches files over HTTP with retries.
 type Downloader struct {
 	httpClient *http.Client
 }
@@ -32,6 +35,7 @@ const (
 	defaultRetryMax     = 1
 )
 
+// New returns a Downloader; a nil cfg uses the package defaults.
 func New(cfg *Config) *Downloader {
 	if cfg == nil {
 		cfg = &Config{
@@ -54,6 +58,7 @@ func New(cfg *Config) *Downloader {
 	return &Downloader{httpClient: client}
 }
 
+// Fetch returns the body of the first URL that succeeds, trying each in order.
 func (d *Downloader) Fetch(ctx context.Context, urls []string) ([]byte, error) {
 	if len(urls) == 0 {
 		return nil, errors.New("no URLs provided")
@@ -106,11 +111,19 @@ func (d *Downloader) doRequest(ctx context.Context, url string) (*http.Response,
 	return resp, nil
 }
 
+// FileSpec describes one download: where it goes, where to fetch it, and how to
+// validate and decompress it.
 type FileSpec struct {
 	Name           string
 	URLs           []string
 	Path           string
 	AutoDecompress bool
+	// Type is the configured source type. It selects the reader used to validate a
+	// downloaded file; an empty Type skips validation.
+	Type string
+	// Slot says whether this file is a source's primary file or its companion. It
+	// must match the slot the lookup path will open the file in.
+	Slot Slot
 }
 
 func (f FileSpec) validate() error {
@@ -123,6 +136,9 @@ func (f FileSpec) validate() error {
 	return nil
 }
 
+// DownloadFiles downloads every spec concurrently and reports download and
+// validation failures as FileErrors, one entry per failed file. An empty batch
+// returns an empty FileErrors value.
 func (d *Downloader) DownloadFiles(ctx context.Context, files []FileSpec) error {
 	if len(files) == 0 {
 		return FileErrors{}
@@ -201,7 +217,9 @@ func (d *Downloader) downloadFileFromURL(ctx context.Context, pg *ProgressGroup,
 		return err
 	}
 
-	processor := newTempFileProcessor(url, f.AutoDecompress)
+	processor := newTempFileProcessor(url, f.AutoDecompress, func(path string) error {
+		return ValidateFileSlot(ctx, f.Type, f.Slot, path, filepath.Base(f.Path))
+	})
 	err = processor.Process(tmpPath, f.Path)
 	_ = os.Remove(tmpPath)
 
@@ -233,6 +251,7 @@ func (d *Downloader) downloadToTemp(ctx context.Context, resp *http.Response, de
 		bar.SetTotal(contentLen)
 	}
 
+	const progressUpdateEvery = 64 // refresh the bar every 64th chunk, not on every chunk
 	var written, count int64
 	buf := make([]byte, 256*1024)
 	for {
@@ -251,7 +270,7 @@ func (d *Downloader) downloadToTemp(ctx context.Context, resp *http.Response, de
 
 			written += int64(wn)
 			count++
-			if count%64 == 0 {
+			if count%progressUpdateEvery == 0 {
 				bar.SetCurrent(written)
 			}
 		}

@@ -3,9 +3,10 @@ package cmd
 import (
 	"context"
 
+	"github.com/spf13/cobra"
+
 	"github.com/kibaamor/ipgeo/cmd/ipgeo/internal/config"
 	"github.com/kibaamor/ipgeo/cmd/ipgeo/internal/updater"
-	"github.com/spf13/cobra"
 )
 
 func newUpdateCmd(ctx context.Context, cfg *config.Config) *cobra.Command {

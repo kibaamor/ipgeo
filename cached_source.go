@@ -10,6 +10,9 @@ import (
 	"github.com/jellydator/ttlcache/v3"
 )
 
+// resultEntry is a cached lookup outcome. ok is false for a cached ErrNotFound,
+// so a miss is served from the cache instead of another lookup; it uses the
+// cache's resultTTL like a successful result.
 type resultEntry struct {
 	result Result
 	ok     bool

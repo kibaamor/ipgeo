@@ -1,11 +1,13 @@
+// Package cmd builds the ipgeo Cobra commands.
 package cmd
 
 import (
 	"context"
 
+	"github.com/spf13/cobra"
+
 	"github.com/kibaamor/ipgeo/cmd/ipgeo/internal/clirun"
 	"github.com/kibaamor/ipgeo/cmd/ipgeo/internal/config"
-	"github.com/spf13/cobra"
 )
 
 func buildRootCmd(ctx context.Context, cfg *config.Config) *cobra.Command {
@@ -38,14 +40,15 @@ func buildRootCmd(ctx context.Context, cfg *config.Config) *cobra.Command {
 	root.PersistentFlags().BoolVarP(&jsonMode, "json", "j", false, "Output results as JSON")
 	root.PersistentFlags().StringVarP(&sourceName, "source", "s", "", "Query only the named source (e.g. GeoLite2)")
 	root.Flags().StringVarP(&inputFile, "input", "i", "", "Read input from `file` instead of stdin")
-	root.Flags().StringVarP(&outputFile, "output", "o", "", "Write output to `file` instead of stdout")
+	root.Flags().StringVarP(&outputFile, "output", "o", "", "Write output to `file` instead of stdout; must not be the input file, a configured source file, or the config")
 
-	root.AddCommand(newInfoCmd(cfg))
+	root.AddCommand(newInfoCmd(ctx, cfg))
 	root.AddCommand(newUpdateCmd(ctx, cfg))
 
 	return root
 }
 
+// Execute loads the configuration and runs the root command.
 func Execute(ctx context.Context) error {
 	cfg, err := config.Load()
 	if err != nil {

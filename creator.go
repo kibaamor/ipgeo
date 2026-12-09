@@ -16,6 +16,7 @@ type SourceDecorator func(Source) (Source, error)
 // decorators with Decorate. Pass the SourceCreator directly to Open,
 // or call Create to build the Source manually.
 type SourceCreator struct {
+	name       string
 	build      func() (Source, error)
 	decorators []SourceDecorator
 }
@@ -24,6 +25,7 @@ type SourceCreator struct {
 // companionPath is optional; pass "" to omit.
 func MMDB(name, path, companionPath string) SourceCreator {
 	return SourceCreator{
+		name: name,
 		build: func() (Source, error) {
 			src, err := openMMDB(name, path, companionPath)
 			if err != nil {
@@ -37,6 +39,7 @@ func MMDB(name, path, companionPath string) SourceCreator {
 // IPDB returns a SourceCreator for an IPIP.net IPDB source.
 func IPDB(name, path string) SourceCreator {
 	return SourceCreator{
+		name: name,
 		build: func() (Source, error) {
 			src, err := openIPDB(name, path)
 			if err != nil {
@@ -51,6 +54,7 @@ func IPDB(name, path string) SourceCreator {
 // v4Path and v6Path may each be empty, but at least one must be provided.
 func XDB(name, v4Path, v6Path string) SourceCreator {
 	return SourceCreator{
+		name: name,
 		build: func() (Source, error) {
 			src, err := openXDB(name, v4Path, v6Path)
 			if err != nil {
@@ -64,6 +68,7 @@ func XDB(name, v4Path, v6Path string) SourceCreator {
 // IP2Location returns a SourceCreator for an IP2Location BIN database source.
 func IP2Location(name, path string) SourceCreator {
 	return SourceCreator{
+		name: name,
 		build: func() (Source, error) {
 			src, err := openIP2Location(name, path)
 			if err != nil {
@@ -75,7 +80,8 @@ func IP2Location(name, path string) SourceCreator {
 }
 
 // Wrap returns a SourceCreator for an existing Source, allowing it to be
-// decorated and included in a Client.
+// decorated and included in a Client. A nil src is not rejected here; Create
+// (and therefore Open) reports it as an error.
 func Wrap(src Source) SourceCreator {
 	return SourceCreator{
 		build: func() (Source, error) {
@@ -127,8 +133,9 @@ func Singleflight() SourceDecorator {
 
 // Cache returns a SourceDecorator that wraps a source with a TTL cache.
 // maxEntries must be positive; resultTTL must not be negative (0 = permanent);
-// errorTTL must not be negative (0 = errors not cached). Context errors are
-// never cached.
+// errorTTL must not be negative (0 = errors not cached). Successful results and
+// ErrNotFound misses share the result cache, so a miss lives for resultTTL too.
+// Context errors are never cached.
 func Cache(maxEntries uint, resultTTL, errorTTL time.Duration) SourceDecorator {
 	return func(src Source) (Source, error) {
 		return newCachedSource(src, maxEntries, resultTTL, errorTTL)

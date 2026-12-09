@@ -16,15 +16,30 @@ type tempFileProcessor interface {
 	Process(tmpPath, destPath string) error
 }
 
-type rawProcessor struct{}
+// validateFunc inspects a downloaded file before it replaces the destination, so a
+// rejected download leaves the destination untouched.
+type validateFunc func(path string) error
 
-func (rawProcessor) Process(tmpPath, destPath string) error {
+// noValidation is substituted for a nil validator, so the processors below can call
+// p.validate unconditionally.
+func noValidation(string) error { return nil }
+
+type rawProcessor struct {
+	validate validateFunc
+}
+
+func (p rawProcessor) Process(tmpPath, destPath string) error {
+	if err := p.validate(tmpPath); err != nil {
+		return err
+	}
 	return replaceFile(tmpPath, destPath)
 }
 
-type gzipProcessor struct{}
+type gzipProcessor struct {
+	validate validateFunc
+}
 
-func (gzipProcessor) Process(tmpPath, destPath string) error {
+func (p gzipProcessor) Process(tmpPath, destPath string) error {
 	f, err := os.Open(tmpPath)
 	if err != nil {
 		return err
@@ -37,12 +52,14 @@ func (gzipProcessor) Process(tmpPath, destPath string) error {
 	}
 	defer func() { _ = gz.Close() }()
 
-	return writeDecompressedFile(gz, destPath)
+	return writeDecompressedFile(gz, destPath, p.validate)
 }
 
-type tarGzipProcessor struct{}
+type tarGzipProcessor struct {
+	validate validateFunc
+}
 
-func (tarGzipProcessor) Process(tmpPath, destPath string) error {
+func (p tarGzipProcessor) Process(tmpPath, destPath string) error {
 	f, err := os.Open(tmpPath)
 	if err != nil {
 		return err
@@ -66,15 +83,17 @@ func (tarGzipProcessor) Process(tmpPath, destPath string) error {
 			return err
 		}
 		if filepath.Base(hdr.Name) == want {
-			return writeDecompressedFile(tr, destPath)
+			return writeDecompressedFile(tr, destPath, p.validate)
 		}
 	}
 	return fmt.Errorf("%s not found in targz", want)
 }
 
-type zipProcessor struct{}
+type zipProcessor struct {
+	validate validateFunc
+}
 
-func (zipProcessor) Process(tmpPath, destPath string) error {
+func (p zipProcessor) Process(tmpPath, destPath string) error {
 	r, err := zip.OpenReader(tmpPath)
 	if err != nil {
 		return err
@@ -89,36 +108,39 @@ func (zipProcessor) Process(tmpPath, destPath string) error {
 				return err
 			}
 			defer func() { _ = rc.Close() }()
-			return writeDecompressedFile(rc, destPath)
+			return writeDecompressedFile(rc, destPath, p.validate)
 		}
 	}
 	return fmt.Errorf("%s not found in zip", want)
 }
 
-func newTempFileProcessor(url string, autoDecompress bool) tempFileProcessor {
+func newTempFileProcessor(url string, autoDecompress bool, validate validateFunc) tempFileProcessor {
+	if validate == nil {
+		validate = noValidation
+	}
 	if !autoDecompress {
-		return rawProcessor{}
+		return rawProcessor{validate: validate}
 	}
 
 	lower := strings.ToLower(url)
 	if strings.HasSuffix(lower, ".tar.gz") {
-		return tarGzipProcessor{}
+		return tarGzipProcessor{validate: validate}
 	}
 	if strings.HasSuffix(lower, ".tgz") {
-		return tarGzipProcessor{}
+		return tarGzipProcessor{validate: validate}
 	}
 	if strings.HasSuffix(lower, ".gz") {
-		return gzipProcessor{}
+		return gzipProcessor{validate: validate}
 	}
 	if strings.HasSuffix(lower, ".zip") {
-		return zipProcessor{}
+		return zipProcessor{validate: validate}
 	}
-	return rawProcessor{}
+	return rawProcessor{validate: validate}
 }
 
 const maxDecompressedSize int64 = 5 << 30 // 5 GiB
 
-func writeDecompressedFile(src io.Reader, destPath string) error {
+func writeDecompressedFile(src io.Reader, destPath string, validate validateFunc) error {
 	tmpFile, err := os.CreateTemp(filepath.Dir(destPath), "ipgeo-decompress-*")
 	if err != nil {
 		return err
@@ -132,6 +154,8 @@ func writeDecompressedFile(src io.Reader, destPath string) error {
 		}
 	}()
 
+	// Copy one byte past the limit: CopyN returns nil only when all max+1 bytes
+	// were copied, which proves the file is too large; EOF means it fits.
 	written, err := io.CopyN(tmpFile, src, maxDecompressedSize+1)
 	if err == nil || written > maxDecompressedSize {
 		return fmt.Errorf("decompressed file exceeds %d bytes", maxDecompressedSize)
@@ -144,6 +168,9 @@ func writeDecompressedFile(src io.Reader, destPath string) error {
 	}
 	if err := tmpFile.Close(); err != nil {
 		return fmt.Errorf("close decompressed file: %w", err)
+	}
+	if err := validate(tmpPath); err != nil {
+		return err
 	}
 	if err := replaceFile(tmpPath, destPath); err != nil {
 		return err

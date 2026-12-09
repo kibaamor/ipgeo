@@ -25,7 +25,7 @@ func TestNewTempFileProcessor(t *testing.T) {
 		{url: "https://example.com/file.gz", autoDecompress: false, want: "raw"},
 	}
 	for _, tt := range tests {
-		got := processorName(newTempFileProcessor(tt.url, tt.autoDecompress))
+		got := processorName(newTempFileProcessor(tt.url, tt.autoDecompress, nil))
 		if got != tt.want {
 			t.Errorf("newTempFileProcessor(%q, %v) = %q, want %q", tt.url, tt.autoDecompress, got, tt.want)
 		}
@@ -33,7 +33,7 @@ func TestNewTempFileProcessor(t *testing.T) {
 }
 
 func TestNewTempFileProcessor_TarGzBeforeGz(t *testing.T) {
-	got := processorName(newTempFileProcessor("https://example.com/data.tar.gz", true))
+	got := processorName(newTempFileProcessor("https://example.com/data.tar.gz", true, nil))
 	if got != "targz" {
 		t.Fatalf("newTempFileProcessor(tar.gz) = %q, want targz", got)
 	}

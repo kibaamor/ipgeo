@@ -17,6 +17,8 @@ func main() {
 func run() int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
+	// Restore default signal handling once ctx is cancelled, so a second Ctrl-C
+	// can kill a process stuck in graceful shutdown.
 	go func() {
 		<-ctx.Done()
 		stop()

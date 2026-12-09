@@ -5,6 +5,7 @@ import (
 	"strings"
 )
 
+// FileError records one file's failure.
 type FileError struct {
 	Name string
 	Path string
@@ -15,6 +16,7 @@ func (e FileError) Error() string {
 	return fmt.Sprintf("%s: %v", e.Name, e.Err)
 }
 
+// FileErrors collects per-file failures and unwraps to their causes.
 type FileErrors []FileError
 
 func (e FileErrors) Error() string {

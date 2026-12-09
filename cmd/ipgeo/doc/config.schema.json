@@ -125,7 +125,7 @@
                     ]
                 },
                 "urls": {
-                    "description": "Source download URLs tried in order when a file is missing or `ipgeo update` runs. The first HTTP 200 response is used. Responses are auto-decompressed by extension: .gz decompresses the gzip stream; .tar.gz and .tgz extract the matching tar entry; .zip extracts the matching zip entry. {YEAR} and {MONTH} use the current UTC year/month.",
+                    "description": "Source download URLs tried in order when a file is missing or `ipgeo update` runs. The first HTTP 200 response is used. Responses are auto-decompressed by extension: .gz decompresses the gzip stream; .tar.gz and .tgz extract the matching tar entry; .zip extracts the matching zip entry. Every downloaded file is opened with this source's reader before it replaces the destination, so an HTML error page or a truncated transfer is reported as a download failure instead of leaving an unusable file behind; a rejected download leaves any existing file untouched. {YEAR} and {MONTH} use the current UTC year/month.",
                     "type": "array",
                     "items": {
                         "type": "string",
@@ -145,7 +145,7 @@
                     ]
                 },
                 "companion_filename": {
-                    "description": "Local companion source filename resolved under IPGEO_HOME. Runtime validation rejects values whose resolved path is IPGEO_HOME itself or outside it. Must not conflict with any source filename or companion_filename.\n\nUsed by:\n- xdb: IPv6 .xdb file.\n- mmdb: companion ASN .mmdb file.",
+                    "description": "Local companion source filename resolved under IPGEO_HOME. Runtime validation rejects values whose resolved path is IPGEO_HOME itself or outside it. Must not conflict with any source filename or companion_filename.\n\nUsed by:\n- xdb: IPv6 .xdb file, opened as the IPv6 lookup slot.\n- mmdb: companion ASN .mmdb file, queried with the main city database.\n\nOnly xdb and mmdb read this file. For ipdb and ip2location it is never opened for lookups, so a missing or broken companion is reported but does not make the source unusable, and a lookup does not download it; `ipgeo update` still refreshes it, because a refresh covers every configured file.",
                     "type": "string",
                     "minLength": 1,
                     "examples": [

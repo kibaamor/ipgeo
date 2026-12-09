@@ -1,3 +1,4 @@
+// Package output renders lookup results as annotated text or JSON lines.
 package output
 
 import (
@@ -10,16 +11,24 @@ import (
 	"github.com/kibaamor/ipgeo"
 )
 
+// Renderer writes input text and lookup results to one destination. WriteRaw and
+// WriteResult are called in stream order; Flush must be called before closing the
+// destination.
 type Renderer interface {
 	WriteRaw(raw []byte) error
 	WriteResult(result ipgeo.Result) error
 	Flush() error
 }
 
+// stdoutWriteCloser makes Close a no-op so the renderer's owner can close its
+// destination without closing os.Stdout.
 type stdoutWriteCloser struct{ *os.File }
 
 func (stdoutWriteCloser) Close() error { return nil }
 
+// NewRenderer returns a renderer for the destination and the closer that owns it.
+// The caller must close the closer when done; for stdout its Close is a no-op, so
+// the closer can be deferred unconditionally.
 func NewRenderer(outputFile string, structured bool) (Renderer, io.Closer, error) {
 	out, err := openDestination(outputFile)
 	if err != nil {
@@ -54,7 +63,8 @@ func NewInlineRenderer(out io.Writer) *InlineRenderer {
 	return &InlineRenderer{formatter: newColoredFormatter(out), out: bufio.NewWriter(out)}
 }
 
-// WriteRaw writes each raw stream segment.
+// WriteRaw writes the input text that precedes the result annotation; the
+// annotation itself is appended by WriteResult.
 func (w *InlineRenderer) WriteRaw(raw []byte) error {
 	if _, err := w.out.Write(raw); err != nil {
 		return err

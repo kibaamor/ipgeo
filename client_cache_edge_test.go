@@ -95,19 +95,52 @@ func TestClientCloseReturnsJoinedErrorsAndClearsSources(t *testing.T) {
 	}
 }
 
-func TestOpenCreatorErrorClosesPreviouslyCreatedSources(t *testing.T) {
+func TestOpenCreatorErrorSkipsFailingSourceAndKeepsOthers(t *testing.T) {
 	sentinelErr := errors.New("creator broken")
 	src := newMockSource("db")
 	failing := SourceCreator{
+		name:  "broken",
 		build: func() (Source, error) { return nil, sentinelErr },
 	}
 
-	_, err := Open(Wrap(src), failing)
-	if !errors.Is(err, sentinelErr) {
-		t.Fatalf("Open() error = %v, want sentinelErr", err)
+	c, err := Open(Wrap(src), failing)
+	if err != nil {
+		t.Fatalf("Open() error = %v, want nil while one source builds", err)
 	}
-	if !src.closed {
-		t.Fatal("source created before failing creator was not closed")
+	t.Cleanup(func() { _ = c.Close() })
+
+	if src.closed {
+		t.Fatal("source that opened successfully was closed")
+	}
+	if got := c.SourceNames(); len(got) != 1 || got[0] != "db" {
+		t.Fatalf("SourceNames() = %v, want [db]", got)
+	}
+
+	skipped := c.SkippedSources()
+	if len(skipped) != 1 {
+		t.Fatalf("SkippedSources() = %v, want 1 entry", skipped)
+	}
+	if skipped[0].Name != "broken" {
+		t.Fatalf("skipped name = %q, want %q", skipped[0].Name, "broken")
+	}
+	if !errors.Is(skipped[0].Err, sentinelErr) {
+		t.Fatalf("skipped cause = %v, want sentinelErr", skipped[0].Err)
+	}
+}
+
+func TestOpenAllCreatorsFailReturnsNoUsableSources(t *testing.T) {
+	sentinelErr := errors.New("creator broken")
+	failing := SourceCreator{
+		name:  "broken",
+		build: func() (Source, error) { return nil, sentinelErr },
+	}
+
+	_, err := Open(failing, failing)
+	if !errors.Is(err, ErrNoUsableSources) {
+		t.Fatalf("Open() error = %v, want ErrNoUsableSources", err)
+	}
+	if !errors.Is(err, sentinelErr) {
+		t.Fatalf("Open() error = %v, want it to wrap the cause", err)
 	}
 }
 
@@ -119,4 +152,30 @@ type closeErrorSource struct {
 func (s *closeErrorSource) Close() error {
 	s.closed = true
 	return s.closeErr
+}
+
+// TestOpenAllCreatorsFailDistinguishesUnnamedSources pins the fallback name used when a
+// creator built by Wrap fails: naming every such failure "source" would make the error
+// unactionable.
+func TestOpenAllCreatorsFailDistinguishesUnnamedSources(t *testing.T) {
+	first := errors.New("first broken")
+	second := errors.New("second broken")
+
+	unnamed := func(err error) SourceCreator {
+		return SourceCreator{build: func() (Source, error) { return nil, err }}
+	}
+
+	_, err := Open(unnamed(first), unnamed(second))
+	if !errors.Is(err, ErrNoUsableSources) {
+		t.Fatalf("Open() error = %v, want ErrNoUsableSources", err)
+	}
+	if !errors.Is(err, first) || !errors.Is(err, second) {
+		t.Fatalf("Open() error = %v, want it to join both causes", err)
+	}
+
+	for _, want := range []string{"<unnamed source #0>", "<unnamed source #1>"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Fatalf("Open() error = %q, want it to contain %q", err, want)
+		}
+	}
 }

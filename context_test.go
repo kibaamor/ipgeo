@@ -106,7 +106,7 @@ func TestCachedSource_DoesNotCacheContextError(t *testing.T) {
 }
 
 func TestSingleflight_DoesNotPoisonConcurrentCaller(t *testing.T) {
-	src := newBlockingSource("db", Result{IP: testAddr, Source: "db", Country: "US"}, nil)
+	src := newBlockingSource(Result{IP: testAddr, Source: "db", Country: "US"}, nil)
 	sf := newSingleflightSource(src)
 
 	ctxA, cancelA := context.WithTimeout(context.Background(), 30*time.Millisecond)

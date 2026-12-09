@@ -7,6 +7,9 @@
 *.out
 .coverage/
 
+# Locally installed tooling (see `make lint-tool`)
+/.tools/
+
 # OS
 .DS_Store
 Thumbs.db

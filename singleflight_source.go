@@ -19,6 +19,8 @@ func newSingleflightSource(src Source) *singleflightSource {
 
 func (s *singleflightSource) Lookup(ctx context.Context, addr netip.Addr) (Result, error) {
 	addr = addr.Unmap()
+	// The shared call is not bound to any caller: it runs to completion even when
+	// every caller cancels, because another caller may still join it.
 	ch := s.group.DoChan(addr.String(), func() (any, error) { //nolint:contextcheck // shared lookup must not be bound to a single caller's context
 		return s.source.Lookup(context.Background(), addr)
 	})

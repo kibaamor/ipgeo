@@ -13,7 +13,14 @@ LDFLAGS   = -X github.com/kibaamor/ipgeo/cmd/ipgeo/cmd.version=$(VERSION) \
             -X github.com/kibaamor/ipgeo/cmd/ipgeo/cmd.gitCommit=$(GIT_COMMIT) \
             -X github.com/kibaamor/ipgeo/cmd/ipgeo/cmd.buildDate=$(BUILD_DATE)
 
-.PHONY: build clean test coverage tidy lint lint-fix
+# golangci-lint must be built with a Go version at least as new as the toolchain,
+# otherwise it fails to decode stdlib export data (for example "export data
+# version 5 is greater than maximum supported version 4"). Pin a local build here
+# instead of relying on whatever happens to be on PATH.
+GOLANGCI_LINT_VERSION ?= v2.15.0
+GOLANGCI_LINT ?= $(CURDIR)/.tools/golangci-lint
+
+.PHONY: build clean test coverage tidy lint lint-fix lint-tool
 
 build:
 	go build -C ./cmd/ipgeo -ldflags "$(LDFLAGS)" -o ../../$(BINARY) .
@@ -48,9 +55,13 @@ tidy:
 	go mod tidy -C ./cmd/ipgeo
 
 lint:
-	golangci-lint run ./...
-	cd ./cmd/ipgeo && golangci-lint run --config ../../.golangci.yml ./...
+	$(GOLANGCI_LINT) run ./...
+	cd ./cmd/ipgeo && $(GOLANGCI_LINT) run --config ../../.golangci.yml ./...
 
 lint-fix:
-	golangci-lint run --fix ./...
-	cd ./cmd/ipgeo && golangci-lint run --fix --config ../../.golangci.yml ./...
+	$(GOLANGCI_LINT) run --fix ./...
+	cd ./cmd/ipgeo && $(GOLANGCI_LINT) run --fix --config ../../.golangci.yml ./...
+
+lint-tool:
+	GOBIN=$(CURDIR)/.tools go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION)
+	$(GOLANGCI_LINT) --version

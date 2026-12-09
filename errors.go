@@ -11,6 +11,11 @@ var (
 	// ErrSourceNotConfigured is returned by LookupFrom when the named source is not configured.
 	ErrSourceNotConfigured = errors.New("ipgeo: source not configured")
 	// ErrNotFound is returned by Lookup, LookupAll, and LookupFrom (and Source.Lookup)
-	// when no matching record is found for the address.
+	// when no matching record is found for the address. LookupAll returns it only
+	// when no source returned an error.
 	ErrNotFound = errors.New("ipgeo: not found")
+	// ErrNoUsableSources is returned by Open when none of the provided creators
+	// could be built. Use errors.Is to test for it; the discovered failures are
+	// joined into the same error.
+	ErrNoUsableSources = errors.New("ipgeo: no usable sources")
 )

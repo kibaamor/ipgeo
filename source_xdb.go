@@ -42,6 +42,7 @@ func (d *xdbSource) Close() error {
 	return nil
 }
 
+// cleanXDBField returns "" for the "0" that xdb uses for an absent field.
 func cleanXDBField(s string) string {
 	if s == "0" || s == "" {
 		return ""
@@ -49,6 +50,8 @@ func cleanXDBField(s string) string {
 	return s
 }
 
+// Lookup expects the xdb record layout "country|province|city|isp|country_code";
+// "0" marks a field the upstream data does not carry.
 func (d *xdbSource) Lookup(_ context.Context, addr netip.Addr) (Result, error) {
 	info, err := d.searcher.Search(addr.String())
 	if err != nil {

@@ -1,3 +1,4 @@
+// Package input turns command arguments, a file, or stdin into one stream.
 package input
 
 import (

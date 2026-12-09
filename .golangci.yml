@@ -52,7 +52,7 @@ formatters:
   settings:
     gofumpt:
       extra-rules: true
-      module-path: ipgeo
+      module-path: github.com/kibaamor/ipgeo
     goimports:
       local-prefixes:
-        - ipgeo
+        - github.com/kibaamor/ipgeo

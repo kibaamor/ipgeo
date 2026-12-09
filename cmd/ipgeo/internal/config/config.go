@@ -1,3 +1,4 @@
+// Package config loads and validates the ipgeo YAML configuration.
 package config
 
 import (
@@ -10,8 +11,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/kibaamor/ipgeo/cmd/ipgeo/internal/sources"
 	"gopkg.in/yaml.v3"
+
+	"github.com/kibaamor/ipgeo/cmd/ipgeo/internal/sources"
 )
 
 const (
@@ -19,8 +21,12 @@ const (
 	defaultRetryWaitMin = 0 * time.Second
 	defaultRetryWaitMax = 3 * time.Second
 	defaultRetryMax     = 1
+
+	// configFileName is the config file's name under the home directory.
+	configFileName = "config.yaml"
 )
 
+// HTTPConfig holds the raw http section values: the timeout and retry settings.
 type HTTPConfig struct {
 	Timeout      string `yaml:"timeout"`
 	RetryWaitMin string `yaml:"retryWaitMin"`
@@ -28,14 +34,18 @@ type HTTPConfig struct {
 	RetryMax     *int   `yaml:"retryMax"`
 }
 
+// SourceEntry is one configured source; it is an alias of sources.Entry.
 type SourceEntry = sources.Entry
 
+// Config is the parsed configuration and the home directory its paths resolve
+// against.
 type Config struct {
 	HTTP    HTTPConfig    `yaml:"http"`
 	Sources []SourceEntry `yaml:"sources"`
 	homeDir string
 }
 
+// HTTPTimeout returns the configured timeout, or the default when it is empty.
 func (c *Config) HTTPTimeout() time.Duration {
 	timeout, err := parseHTTPTimeout(c.HTTP.Timeout)
 	if err != nil {
@@ -44,6 +54,7 @@ func (c *Config) HTTPTimeout() time.Duration {
 	return timeout
 }
 
+// HTTPRetryWaitMin returns the minimum retry wait, or the default when it is empty.
 func (c *Config) HTTPRetryWaitMin() time.Duration {
 	d, ok, err := parseRetryDuration(c.HTTP.RetryWaitMin, "retryWaitMin")
 	if err != nil || !ok {
@@ -52,6 +63,7 @@ func (c *Config) HTTPRetryWaitMin() time.Duration {
 	return d
 }
 
+// HTTPRetryWaitMax returns the maximum retry wait, or the default when it is empty.
 func (c *Config) HTTPRetryWaitMax() time.Duration {
 	d, ok, err := parseRetryDuration(c.HTTP.RetryWaitMax, "retryWaitMax")
 	if err != nil || !ok {
@@ -60,6 +72,7 @@ func (c *Config) HTTPRetryWaitMax() time.Duration {
 	return d
 }
 
+// HTTPRetryMax returns the maximum retry count, or the default when unset.
 func (c *Config) HTTPRetryMax() int {
 	if c.HTTP.RetryMax == nil {
 		return defaultRetryMax
@@ -67,12 +80,25 @@ func (c *Config) HTTPRetryMax() int {
 	return *c.HTTP.RetryMax
 }
 
+// HomeDir returns the directory the config and source paths resolve against.
 func (c *Config) HomeDir() string {
 	return c.homeDir
 }
 
+// SourcePath returns the path of filename under the home directory.
 func (c *Config) SourcePath(filename string) string {
 	return filepath.Join(c.homeDir, filename)
+}
+
+// configPath returns the config file path for homeDir. It is the single
+// definition of that path, shared by Load, `ipgeo info`, and the output guard.
+func configPath(homeDir string) string {
+	return filepath.Join(homeDir, configFileName)
+}
+
+// ConfigPath returns the configuration file this Config was loaded from.
+func (c *Config) ConfigPath() string {
+	return configPath(c.homeDir)
 }
 
 func resolveHomeDir() (string, error) {
@@ -86,13 +112,16 @@ func resolveHomeDir() (string, error) {
 	return filepath.Join(home, ".config", "ipgeo"), nil
 }
 
+// Load reads the config file, creating the home directory and writing the
+// embedded default when the file is missing or empty. Those side effects are
+// deliberate: a fresh install works without a setup step.
 func Load() (*Config, error) {
 	homeDir, err := resolveHomeDir()
 	if err != nil {
 		return nil, err
 	}
 
-	cfgPath := filepath.Join(homeDir, "config.yaml")
+	cfgPath := configPath(homeDir)
 	data, err := os.ReadFile(cfgPath)
 	if err != nil {
 		if !errors.Is(err, os.ErrNotExist) {
@@ -201,6 +230,10 @@ func (c *Config) validate() error {
 	return nil
 }
 
+// validateSourceFilename requires the configured file to resolve under
+// IPGEO_HOME. Downloads and `ipgeo update` write to these paths, and the output
+// guard protects them, so a filename that resolves outside the home directory is
+// rejected.
 func (c *Config) validateSourceFilename(filename, field string) error {
 	home := filepath.Clean(c.homeDir)
 	path := filepath.Clean(filepath.Join(home, filename))
@@ -220,6 +253,9 @@ func (c *Config) addSourceFilename(filenames map[string]string, filename, field 
 	return nil
 }
 
+// sourceFilenameConflictKey folds the filename where the filesystem compares
+// names case-insensitively, so two spellings of one file collide. It duplicates
+// clirun.foldCase because clirun imports config, not the other way round.
 func sourceFilenameConflictKey(homeDir, filename, goos string) string {
 	key := filepath.Clean(filepath.Join(homeDir, filename))
 	if goos == "windows" || goos == "darwin" {

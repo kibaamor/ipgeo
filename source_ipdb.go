@@ -51,6 +51,8 @@ func openIPDB(name, path string) (Source, error) {
 
 func (i *ipdbSource) Name() string { return i.name }
 
+// Close is a no-op: ipdb-go reads the whole database into memory at open and
+// holds no OS handle.
 func (i *ipdbSource) Close() error { return nil }
 
 func (i *ipdbSource) Lookup(_ context.Context, addr netip.Addr) (Result, error) {

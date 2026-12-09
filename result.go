@@ -23,6 +23,7 @@ type Result struct {
 }
 
 // IsEmpty reports whether the result contains no geolocation or network data.
+// The IP and Source fields do not count, so a result carrying only those is empty.
 func (r Result) IsEmpty() bool {
 	return r.CountryCode == "" && r.Country == "" &&
 		r.Province == "" && r.City == "" && r.Organization == "" && r.ASN == 0
