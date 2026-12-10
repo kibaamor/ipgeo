@@ -180,8 +180,8 @@ func reportSources(entries []config.SourceEntry, files []sources.File, unusable 
 // downloadFailuresByPath attributes a download failure to individual files. A
 // failure that names no file leaves every attempted file unattributed.
 func downloadFailuresByPath(err error) (map[string]error, bool) {
-	var fileErrs downloader.FileErrors
-	if !errors.As(err, &fileErrs) {
+	fileErrs, ok := errors.AsType[downloader.FileErrors](err)
+	if !ok {
 		return nil, false
 	}
 	failed := make(map[string]error, len(fileErrs))

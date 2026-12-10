@@ -2,7 +2,6 @@ package ipgeo
 
 import (
 	"errors"
-	"net/netip"
 	"os"
 	"strings"
 	"testing"
@@ -147,26 +146,6 @@ func TestSourceNamesWithoutDatabaseFiles(t *testing.T) {
 func TestIPDBSourceCloseWithoutDatabaseFile(t *testing.T) {
 	if err := (&ipdbSource{}).Close(); err != nil {
 		t.Fatalf("Close() error = %v, want nil", err)
-	}
-}
-
-func TestAddrToNetIP(t *testing.T) {
-	tests := []struct {
-		name string
-		addr string
-		want string
-	}{
-		{name: "ipv4", addr: "1.2.3.4", want: "1.2.3.4"},
-		{name: "ipv6", addr: "2001:db8::1", want: "2001:db8::1"},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			addr := netip.MustParseAddr(tt.addr)
-			if got := addrToNetIP(addr).String(); got != tt.want {
-				t.Fatalf("addrToNetIP(%v) = %q, want %q", addr, got, tt.want)
-			}
-		})
 	}
 }
 

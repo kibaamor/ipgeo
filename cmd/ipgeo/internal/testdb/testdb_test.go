@@ -2,7 +2,7 @@ package testdb
 
 import (
 	"errors"
-	"net"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"testing"
@@ -10,7 +10,7 @@ import (
 	ip2loc "github.com/ip2location/ip2location-go/v9"
 	ipdb "github.com/ipipdotnet/ipdb-go"
 	"github.com/lionsoul2014/ip2region/binding/golang/service"
-	"github.com/oschwald/maxminddb-golang"
+	"github.com/oschwald/maxminddb-golang/v2"
 )
 
 // TestBuildersAnswerALookup proves each builder produces a file that can serve a
@@ -40,7 +40,7 @@ func TestBuildersAnswerALookup(t *testing.T) {
 				ISOCode string `maxminddb:"iso_code"`
 			} `maxminddb:"country"`
 		}
-		if err := r.Lookup(net.ParseIP("1.1.1.1"), &record); err != nil {
+		if err := r.Lookup(netip.MustParseAddr("1.1.1.1")).Decode(&record); err != nil {
 			t.Fatalf("Lookup(): %v", err)
 		}
 		if record.Country.ISOCode != "US" {

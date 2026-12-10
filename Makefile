@@ -17,7 +17,7 @@ LDFLAGS   = -X github.com/kibaamor/ipgeo/cmd/ipgeo/cmd.version=$(VERSION) \
 # otherwise it fails to decode stdlib export data (for example "export data
 # version 5 is greater than maximum supported version 4"). Pin a local build here
 # instead of relying on whatever happens to be on PATH.
-GOLANGCI_LINT_VERSION ?= v2.15.0
+GOLANGCI_LINT_VERSION ?= v2.16.0
 GOLANGCI_LINT ?= $(CURDIR)/.tools/golangci-lint
 
 .PHONY: build clean test coverage tidy lint lint-fix lint-tool

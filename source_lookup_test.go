@@ -3,8 +3,9 @@ package ipgeo
 import (
 	"context"
 	"errors"
-	"net"
 	"net/netip"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -27,7 +28,7 @@ func TestMMDBSourceLookup(t *testing.T) {
 	if result.CountryCode != "CN" || result.Country != "China" || result.ASN != 4134 || result.Organization != "ChinaNet" {
 		t.Fatalf("result = %#v", result)
 	}
-	if !primary.ip.Equal(net.IPv4(1, 2, 3, 4)) || !companion.ip.Equal(net.IPv4(1, 2, 3, 4)) {
+	if primary.ip != netip.MustParseAddr("1.2.3.4") || companion.ip != netip.MustParseAddr("1.2.3.4") {
 		t.Fatalf("lookup IPs = %v/%v, want 1.2.3.4", primary.ip, companion.ip)
 	}
 }
@@ -245,26 +246,115 @@ func TestXDBSourceLookupErrors(t *testing.T) {
 	}
 }
 
+// TestMMDBSourceUnmapsIPv4MappedIPv6 pins that mmdb unmaps before the lookup.
+// maxminddb takes a netip.Addr and treats a mapped address as IPv6, so it rejects
+// one against an IPv4-only database. The string-based sources (ipdb, xdb,
+// ip2location) need no unmap: their readers normalize through net.ParseIP().To4().
+func TestMMDBSourceUnmapsIPv4MappedIPv6(t *testing.T) {
+	db := &fakeMMDBReader{}
+	db.record.Country.ISOCode = "US"
+
+	if _, err := (&mmdbSource{name: "mmdb", db: db}).Lookup(context.Background(), netip.MustParseAddr("::ffff:1.2.3.4")); err != nil {
+		t.Fatalf("Lookup() error: %v", err)
+	}
+	if want := netip.MustParseAddr("1.2.3.4"); db.ip != want {
+		t.Fatalf("reader IP = %v, want %v", db.ip, want)
+	}
+}
+
+// mmdbFixture is a minimal MaxMind DB that answers every IPv4 address with
+// country iso_code "US". The CLI module has the fuller builders in
+// cmd/ipgeo/internal/testdb, which this module cannot import.
+func mmdbFixture() []byte {
+	const dataPointer = 1 + 16 // node 0's children point at data offset 0
+	b := []byte{0, 0, dataPointer, 0, 0, dataPointer}
+	b = append(b, make([]byte, 16)...) // data section separator
+	str := func(s string) { b = append(b, byte(2<<5|len(s))); b = append(b, s...) }
+	b = append(b, 0xE1)
+	str("country")
+	b = append(b, 0xE1)
+	str("iso_code")
+	str("US")
+	b = append(b, "\xAB\xCD\xEFMaxMind.com"...)
+	b = append(b, 0xE9) // metadata map, 9 entries
+	str("binary_format_major_version")
+	b = append(b, 0xA2, 0x00, 0x02)
+	str("binary_format_minor_version")
+	b = append(b, 0xA0)
+	str("build_epoch")
+	b = append(b, 0xC0)
+	str("database_type")
+	str("test")
+	str("description")
+	b = append(b, 0xE1)
+	str("en")
+	str("t")
+	str("ip_version")
+	b = append(b, 0xA2, 0x00, 0x04)
+	str("languages")
+	b = append(b, 0x01, 0x04)
+	str("en")
+	str("node_count")
+	b = append(b, 0xA2, 0x00, 0x01)
+	str("record_size")
+	b = append(b, 0xA2, 0x00, 0x18)
+	return b
+}
+
+// TestMMDBFileLookupUsesRealReader exercises the mmdbFile adapter against a real
+// maxminddb reader. Every other test injects a fake, so without this the adapter
+// and the v2 open+decode path are untested here.
+func TestMMDBFileLookupUsesRealReader(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "t.mmdb")
+	if err := os.WriteFile(path, mmdbFixture(), 0o644); err != nil {
+		t.Fatalf("write fixture: %v", err)
+	}
+	db, err := openMaxMindDB(path)
+	if err != nil {
+		t.Fatalf("openMaxMindDB() error: %v", err)
+	}
+	defer func() { _ = db.Close() }()
+
+	var record cityRecord
+	if err := db.Lookup(netip.MustParseAddr("1.1.1.1")).Decode(&record); err != nil {
+		t.Fatalf("Lookup().Decode() error: %v", err)
+	}
+	if record.Country.ISOCode != "US" {
+		t.Fatalf("ISO code = %q, want US", record.Country.ISOCode)
+	}
+}
+
 type fakeMMDBReader struct {
 	record   cityRecord
-	ip       net.IP
+	ip       netip.Addr
 	err      error
 	closeErr error
 	closed   bool
 }
 
-func (r *fakeMMDBReader) Lookup(ip net.IP, v any) error {
-	r.ip = append(net.IP(nil), ip...)
-	if r.err != nil {
-		return r.err
-	}
-	*v.(*cityRecord) = r.record
-	return nil
+func (r *fakeMMDBReader) Lookup(ip netip.Addr) mmdbResult {
+	r.ip = ip
+	return fakeMMDBResult{record: r.record, err: r.err}
 }
 
 func (r *fakeMMDBReader) Close() error {
 	r.closed = true
 	return r.closeErr
+}
+
+// fakeMMDBResult mirrors maxminddb's Result: the error surfaces on Decode, not on
+// Lookup, so a fake that reported it earlier would test the wrong contract.
+type fakeMMDBResult struct {
+	record cityRecord
+	err    error
+}
+
+func (r fakeMMDBResult) Decode(v any) error {
+	if r.err != nil {
+		return r.err
+	}
+	*v.(*cityRecord) = r.record
+	return nil
 }
 
 type fakeIPDBReader struct {

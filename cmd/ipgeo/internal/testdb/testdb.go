@@ -74,7 +74,9 @@ func XDB(ipVersion int) []byte {
 	binary.LittleEndian.PutUint16(b[2:], 1) // index policy: vector index
 	binary.LittleEndian.PutUint16(b[16:], uint16(ipVersion))
 	binary.LittleEndian.PutUint16(b[18:], 4) // runtime pointer bytes
-	return append(b, make([]byte, xdbVectorIndexSize)...)
+	// The reader rejects a file whose size is <= header+vector index, so pad one
+	// byte past the minimum.
+	return append(b, make([]byte, xdbVectorIndexSize+1)...)
 }
 
 // IPDB returns a minimal IPIP.net ipdb file.

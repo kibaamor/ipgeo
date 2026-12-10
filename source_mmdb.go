@@ -4,11 +4,10 @@ import (
 	"context"
 	"errors"
 	"maps"
-	"net"
 	"net/netip"
 	"slices"
 
-	"github.com/oschwald/maxminddb-golang"
+	"github.com/oschwald/maxminddb-golang/v2"
 )
 
 type mmdbSource struct {
@@ -18,12 +17,24 @@ type mmdbSource struct {
 }
 
 type mmdbReader interface {
-	Lookup(net.IP, any) error
+	Lookup(netip.Addr) mmdbResult
 	Close() error
 }
 
+type mmdbResult interface {
+	Decode(any) error
+}
+
+type mmdbFile struct{ *maxminddb.Reader }
+
+func (f mmdbFile) Lookup(addr netip.Addr) mmdbResult { return f.Reader.Lookup(addr) }
+
 var openMaxMindDB = func(path string) (mmdbReader, error) {
-	return maxminddb.Open(path)
+	reader, err := maxminddb.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	return mmdbFile{reader}, nil
 }
 
 type cityRecord struct {
@@ -109,20 +120,13 @@ func mergeRecord(result *Result, record *cityRecord) {
 	}
 }
 
-func addrToNetIP(addr netip.Addr) net.IP {
-	if addr.Is4() {
-		a := addr.As4()
-		return net.IP(a[:])
-	}
-	a := addr.As16()
-	return net.IP(a[:])
-}
-
 func (m *mmdbSource) Lookup(_ context.Context, addr netip.Addr) (Result, error) {
-	ip := addrToNetIP(addr)
+	// maxminddb treats an IPv4-mapped IPv6 address as IPv6 and rejects it against
+	// an IPv4-only database, so unmap before the lookup.
+	addr = addr.Unmap()
 
 	var record cityRecord
-	if err := m.db.Lookup(ip, &record); err != nil {
+	if err := m.db.Lookup(addr).Decode(&record); err != nil {
 		return Result{}, err
 	}
 
@@ -131,7 +135,7 @@ func (m *mmdbSource) Lookup(_ context.Context, addr netip.Addr) (Result, error) 
 
 	if m.companion != nil {
 		var companion cityRecord
-		if err := m.companion.Lookup(ip, &companion); err != nil {
+		if err := m.companion.Lookup(addr).Decode(&companion); err != nil {
 			return Result{}, err
 		}
 		mergeRecord(&result, &companion)

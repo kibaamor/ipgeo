@@ -30,8 +30,8 @@ func (pg *ProgressGroup) AddBar(name string) *ProgressBar {
 	if pg.p == nil {
 		return &ProgressBar{name: name}
 	}
-	bar := pg.p.MustAdd(0,
-		mpb.BarStyle().Lbound("[").Filler("=").Tip(">").Padding("-").Rbound("]").Build(),
+	bar := pg.p.New(0,
+		mpb.BarStyle().Lbound("[").Filler("=").Tip(">").Padding("-").Rbound("]"),
 		mpb.PrependDecorators(
 			decor.Name(name, decor.WCSyncSpace),
 		),

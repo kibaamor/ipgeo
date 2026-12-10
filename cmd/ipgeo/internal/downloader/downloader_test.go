@@ -199,8 +199,7 @@ func TestDownloadFiles_AllURLsFail(t *testing.T) {
 	if err == nil {
 		t.Fatal("DownloadFiles() error = nil, want error")
 	}
-	var fileErrs FileErrors
-	if !errors.As(err, &fileErrs) {
+	if _, ok := errors.AsType[FileErrors](err); !ok {
 		t.Fatalf("DownloadFiles() error type = %T, want FileErrors", err)
 	}
 	if !strings.Contains(err.Error(), "HTTP 404 Not Found") {
@@ -219,8 +218,8 @@ func TestDownloadFiles_EmptyURLsInvalid(t *testing.T) {
 	if err == nil {
 		t.Fatal("DownloadFiles() error = nil, want validation error")
 	}
-	var fileErrs FileErrors
-	if !errors.As(err, &fileErrs) {
+	fileErrs, ok := errors.AsType[FileErrors](err)
+	if !ok {
 		t.Fatalf("DownloadFiles() error type = %T, want FileErrors", err)
 	}
 	if len(fileErrs) != 1 {
@@ -241,8 +240,8 @@ func TestDownloadFiles_EmptyPathInvalid(t *testing.T) {
 	if err == nil {
 		t.Fatal("DownloadFiles() error = nil, want validation error")
 	}
-	var fileErrs FileErrors
-	if !errors.As(err, &fileErrs) {
+	fileErrs, ok := errors.AsType[FileErrors](err)
+	if !ok {
 		t.Fatalf("DownloadFiles() error type = %T, want FileErrors", err)
 	}
 	if len(fileErrs) != 1 {
@@ -263,8 +262,8 @@ func TestDownloadFiles_InvalidSpecsAggregated(t *testing.T) {
 	if err == nil {
 		t.Fatal("DownloadFiles() error = nil, want validation errors")
 	}
-	var fileErrs FileErrors
-	if !errors.As(err, &fileErrs) {
+	fileErrs, ok := errors.AsType[FileErrors](err)
+	if !ok {
 		t.Fatalf("DownloadFiles() error type = %T, want FileErrors", err)
 	}
 	if len(fileErrs) != 2 {
