@@ -31,7 +31,17 @@ jobs:
         go-version-file: go.mod
 
     - name: Test
-      run: go clean -testcache && go test ./... && go test -C ./cmd/ipgeo ./...
+      run: |
+        go clean -testcache
+        mkdir -p .coverage
+        go test -coverprofile=.coverage/coverage.out ./...
+        go test -C ./cmd/ipgeo -coverprofile=../../.coverage/cmd.out ./...
+
+    - name: Upload coverage to Codecov
+      uses: codecov/codecov-action@v5
+      with:
+        files: .coverage/coverage.out,.coverage/cmd.out
+        token: ${{ secrets.CODECOV_TOKEN }}
 
     - name: Lint
       uses: golangci/golangci-lint-action@v9

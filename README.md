@@ -1,5 +1,9 @@
 # ipgeo
 
+[![FOSSA Status](https://app.fossa.com/api/projects/git%2Bgithub.com%2Fkibaamor%2Fipgeo.svg?type=shield)](https://app.fossa.com/projects/git%2Bgithub.com%2Fkibaamor%2Fipgeo?ref=badge_shield)
+[![Codecov](https://codecov.io/gh/kibaamor/ipgeo/branch/main/graph/badge.svg)](https://codecov.io/gh/kibaamor/ipgeo)
+[![Go Reference](https://pkg.go.dev/badge/github.com/kibaamor/ipgeo.svg)](https://pkg.go.dev/github.com/kibaamor/ipgeo)
+
 `ipgeo` resolves IPv4 and IPv6 addresses to geographic and network information.
 
 ## CLI

@@ -6,6 +6,7 @@ on:
     - "**"
   pull_request:
 
+
 permissions:
   contents: read
 
@@ -15,10 +16,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
     - name: Checkout
-      uses: actions/checkout@v6
+      uses: actions/checkout@v7
 
     - name: Set up Go
-      uses: actions/setup-go@v6
+      uses: actions/setup-go@v7
       with:
         go-version-file: go.mod
 
@@ -28,4 +29,14 @@ jobs:
         version: latest
 
     - name: Test
-      run: go clean -testcache && go test ./... && go test -C ./cmd/ipgeo ./...
+      run: |
+        go clean -testcache
+        mkdir -p .coverage
+        go test -coverprofile=.coverage/coverage.out ./...
+        go test -C ./cmd/ipgeo -coverprofile=../../.coverage/cmd.out ./...
+
+    - name: Upload coverage to Codecov
+      uses: codecov/codecov-action@v5
+      with:
+        files: .coverage/coverage.out,.coverage/cmd.out
+        token: ${{ secrets.CODECOV_TOKEN }}
