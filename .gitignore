@@ -2,14 +2,21 @@
 /ipgeo
 /ipgeo.exe
 
+# Build output
+dist/
+.coverage/
+.profiles/
+
 # Go test cache
 *.test
 *.out
-.coverage/
 
 # OS
 .DS_Store
 Thumbs.db
 
-# Agent files
-/.kilo
+# Codecov
+codecov
+codecov.SHA256SUM
+codecov.SHA256SUM.sig
+coverage.txt
