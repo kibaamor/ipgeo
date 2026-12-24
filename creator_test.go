@@ -163,6 +163,17 @@ func TestMMDB_CreatePropagatesOpenError(t *testing.T) {
 	}
 }
 
+func TestCreate_NilBuildReturnsError(t *testing.T) {
+	creator := SourceCreator{}
+	_, err := creator.Create()
+	if err == nil {
+		t.Fatal("Create() error = nil, want error for nil build")
+	}
+	if !strings.Contains(err.Error(), "no build function") {
+		t.Fatalf("Create() error = %v, want substring 'no build function'", err)
+	}
+}
+
 type decoratorSpy struct {
 	Source
 	name string

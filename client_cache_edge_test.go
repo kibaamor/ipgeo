@@ -179,3 +179,16 @@ func TestOpenAllCreatorsFailDistinguishesUnnamedSources(t *testing.T) {
 		}
 	}
 }
+
+func TestSkippedSources_NilWhenAllSucceed(t *testing.T) {
+	c, err := Open(Wrap(newMockSource("db")))
+	if err != nil {
+		t.Fatalf("Open() error = %v, want nil", err)
+	}
+	t.Cleanup(func() { _ = c.Close() })
+
+	skipped := c.SkippedSources()
+	if skipped != nil {
+		t.Fatalf("SkippedSources() = %v, want nil", skipped)
+	}
+}
