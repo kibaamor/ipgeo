@@ -640,3 +640,89 @@ func TestDownloadFiles_AutoDecompress_EntryNotFound(t *testing.T) {
 		t.Fatalf("DownloadFiles() error = %v, want 'not found' error", err)
 	}
 }
+
+func TestFetch_EmptyURLs(t *testing.T) {
+	d := &Downloader{httpClient: http.DefaultClient}
+	_, err := d.Fetch(context.Background(), []string{})
+	if err == nil {
+		t.Fatal("Fetch() error = nil, want error for empty URLs")
+	}
+	if !strings.Contains(err.Error(), "no URLs provided") {
+		t.Fatalf("Fetch() error = %v, want 'no URLs provided'", err)
+	}
+}
+
+func TestFetch_Success(t *testing.T) {
+	payload := []byte("test data")
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write(payload)
+	}))
+	defer server.Close()
+
+	d := &Downloader{httpClient: server.Client()}
+	data, err := d.Fetch(context.Background(), []string{server.URL})
+	if err != nil {
+		t.Fatalf("Fetch() error: %v", err)
+	}
+	if !bytes.Equal(data, payload) {
+		t.Fatalf("Fetch() data = %q, want %q", data, payload)
+	}
+}
+
+func TestFetch_AllURLsFail(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	defer server.Close()
+
+	d := &Downloader{httpClient: server.Client()}
+	_, err := d.Fetch(context.Background(), []string{server.URL})
+	if err == nil {
+		t.Fatal("Fetch() error = nil, want error when all URLs fail")
+	}
+	if !strings.Contains(err.Error(), "all URLs failed") {
+		t.Fatalf("Fetch() error = %v, want 'all URLs failed'", err)
+	}
+}
+
+func TestFileError_Error(t *testing.T) {
+	fe := FileError{
+		Name: "test.db",
+		Err:  errors.New("download failed"),
+	}
+	got := fe.Error()
+	want := "test.db: download failed"
+	if got != want {
+		t.Fatalf("FileError.Error() = %q, want %q", got, want)
+	}
+}
+
+func TestFileErrors_Error(t *testing.T) {
+	fes := FileErrors{
+		{Name: "a.db", Err: errors.New("error a")},
+		{Name: "b.db", Err: errors.New("error b")},
+	}
+	got := fes.Error()
+	if !strings.Contains(got, "2 file(s) failed") {
+		t.Fatalf("FileErrors.Error() = %q, want '2 file(s) failed'", got)
+	}
+	if !strings.Contains(got, "a.db: error a") || !strings.Contains(got, "b.db: error b") {
+		t.Fatalf("FileErrors.Error() = %q, want both errors listed", got)
+	}
+}
+
+func TestFileErrors_Unwrap(t *testing.T) {
+	err1 := errors.New("error 1")
+	err2 := errors.New("error 2")
+	fes := FileErrors{
+		{Name: "a.db", Err: err1},
+		{Name: "b.db", Err: err2},
+	}
+	unwrapped := fes.Unwrap()
+	if len(unwrapped) != 2 {
+		t.Fatalf("Unwrap() returned %d errors, want 2", len(unwrapped))
+	}
+	if unwrapped[0] != err1 || unwrapped[1] != err2 {
+		t.Fatal("Unwrap() returned wrong errors")
+	}
+}

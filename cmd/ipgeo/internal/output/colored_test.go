@@ -117,3 +117,14 @@ func TestInlineRenderer_HandleLine_WithIP(t *testing.T) {
 		t.Errorf("output should contain result data: %q", out)
 	}
 }
+
+func TestNewRenderer_InvalidPath(t *testing.T) {
+	// Use a path in a non-existent directory to trigger an error.
+	_, _, err := NewRenderer("/nonexistent/directory/output.txt", false)
+	if err == nil {
+		t.Fatal("NewRenderer() error = nil, want error for invalid path")
+	}
+	if !strings.Contains(err.Error(), "open output file") {
+		t.Fatalf("NewRenderer() error = %v, want 'open output file'", err)
+	}
+}

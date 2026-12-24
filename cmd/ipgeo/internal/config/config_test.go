@@ -723,3 +723,59 @@ func normalizeYAML(v any) any {
 		return value
 	}
 }
+
+func TestHomeDir(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("IPGEO_HOME", home)
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load() error: %v", err)
+	}
+	if got := cfg.HomeDir(); got != home {
+		t.Fatalf("HomeDir() = %q, want %q", got, home)
+	}
+}
+
+func TestSourcePath(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("IPGEO_HOME", home)
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load() error: %v", err)
+	}
+	got := cfg.SourcePath("test.mmdb")
+	want := filepath.Join(home, "test.mmdb")
+	if got != want {
+		t.Fatalf("SourcePath(\"test.mmdb\") = %q, want %q", got, want)
+	}
+}
+
+func TestConfigPath(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("IPGEO_HOME", home)
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load() error: %v", err)
+	}
+	got := cfg.ConfigPath()
+	want := filepath.Join(home, "config.yaml")
+	if got != want {
+		t.Fatalf("ConfigPath() = %q, want %q", got, want)
+	}
+}
+
+func TestResolveHomeDir_EnvironmentVariable(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("IPGEO_HOME", home)
+
+	got, err := resolveHomeDir()
+	if err != nil {
+		t.Fatalf("resolveHomeDir() error: %v", err)
+	}
+	if got != home {
+		t.Fatalf("resolveHomeDir() = %q, want %q", got, home)
+	}
+}

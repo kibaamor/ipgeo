@@ -68,6 +68,22 @@ func TestStructuredRenderer_WriteResult_PropagatesWriteError(t *testing.T) {
 	}
 }
 
+func TestStructuredRenderer_WriteResult_EmptyResult(t *testing.T) {
+	var buf bytes.Buffer
+	w := NewStructuredRenderer(&buf)
+	empty := ipgeo.Result{} // IsEmpty() returns true
+
+	if err := w.WriteResult(empty); err != nil {
+		t.Fatalf("WriteResult() error: %v", err)
+	}
+	if err := w.Flush(); err != nil {
+		t.Fatalf("Flush() error: %v", err)
+	}
+	if buf.Len() != 0 {
+		t.Errorf("empty result should produce no output, got %q", buf.String())
+	}
+}
+
 type errWriter struct {
 	err error
 }

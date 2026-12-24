@@ -364,3 +364,86 @@ func TestReaderReadsCompanion_UnknownType(t *testing.T) {
 		t.Fatal("CreatorForType accepted an unknown type")
 	}
 }
+
+func TestIsSupportedType(t *testing.T) {
+	for _, sourceType := range []string{"mmdb", "ipdb", "xdb", "ip2location"} {
+		if !IsSupportedType(sourceType) {
+			t.Fatalf("IsSupportedType(%q) = false, want true", sourceType)
+		}
+	}
+	if IsSupportedType("unknown") {
+		t.Fatal("IsSupportedType(\"unknown\") = true, want false")
+	}
+}
+
+func TestSelect_NotFound(t *testing.T) {
+	entries := []Entry{
+		{Name: "First", Type: "mmdb", Filename: "first.mmdb"},
+	}
+	_, err := Select(entries, "Missing")
+	if err == nil {
+		t.Fatal("Select() error = nil, want error for missing source")
+	}
+}
+
+func TestCreators(t *testing.T) {
+	entries := []Entry{
+		{Name: "test", Type: "mmdb", Filename: "test.mmdb"},
+	}
+	creators, err := Creators(entries, func(filename string) string { return filename })
+	if err != nil {
+		t.Fatalf("Creators() error: %v", err)
+	}
+	if len(creators) != 1 {
+		t.Fatalf("Creators() returned %d creators, want 1", len(creators))
+	}
+}
+
+func TestCreatorForFile(t *testing.T) {
+	creator, err := CreatorForFile("mmdb", "test", "main.mmdb", false)
+	if err != nil {
+		t.Fatalf("CreatorForFile() error: %v", err)
+	}
+	// Verify the creator can build a source (indicates it's not zero-valued).
+	_, err = creator.Create()
+	// We expect an error because the file doesn't exist, but the creator itself is valid.
+	if err == nil {
+		t.Fatal("CreatorForFile() creator.Create() error = nil, want error for missing file")
+	}
+}
+
+func TestReaderOpensShallowly(t *testing.T) {
+	// ip2location opens shallowly (just checks the file header)
+	if !ReaderOpensShallowly("ip2location") {
+		t.Fatal("ReaderOpensShallowly(\"ip2location\") = false, want true")
+	}
+	// mmdb opens fully (parses the database)
+	if ReaderOpensShallowly("mmdb") {
+		t.Fatal("ReaderOpensShallowly(\"mmdb\") = true, want false")
+	}
+}
+
+func TestDescribe(t *testing.T) {
+	entries := []Entry{
+		{
+			Name:              "GeoLite2",
+			Type:              "mmdb",
+			Filename:          "GeoLite2-City.mmdb",
+			CompanionFilename: "GeoLite2-ASN.mmdb",
+		},
+	}
+	descriptors := Describe(entries, func(filename string) string { return "/home/" + filename })
+	if len(descriptors) != 1 {
+		t.Fatalf("Describe() returned %d descriptors, want 1", len(descriptors))
+	}
+	d := descriptors[0]
+	if d.Name != "GeoLite2" || d.Type != "mmdb" || d.File != "GeoLite2-City.mmdb" || d.Path != "/home/GeoLite2-City.mmdb" {
+		t.Fatalf("descriptor = %#v", d)
+	}
+	if d.Companion == nil {
+		t.Fatal("descriptor.Companion = nil, want non-nil")
+	}
+	if d.Companion.File != "GeoLite2-ASN.mmdb" || d.Companion.Path != "/home/GeoLite2-ASN.mmdb" {
+		t.Fatalf("companion = %#v", d.Companion)
+	}
+}
